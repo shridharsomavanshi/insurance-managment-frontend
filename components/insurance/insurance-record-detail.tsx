@@ -203,7 +203,10 @@ export function InsuranceRecordDetail({
     try {
       const res = await whatsAppService.sendPolicyWhatsApp(record.id);
       if (res.success) {
-        setWaFeedback({ type: "success", text: "WhatsApp policy notification sent successfully!" });
+        setWaFeedback({
+          type: "success",
+          text: res.message || "Meta accepted the policy notification. Delivery is unconfirmed until webhook updates arrive.",
+        });
       } else {
         setWaFeedback({ type: "error", text: res.message || "Failed to send WhatsApp message." });
       }
@@ -225,7 +228,10 @@ export function InsuranceRecordDetail({
     try {
       const res = await whatsAppService.sendPaymentWhatsApp(tx.id);
       if (res.success) {
-        setWaFeedback({ type: "success", text: `WhatsApp receipt for RCP-${tx.id} sent successfully!` });
+        setWaFeedback({
+          type: "success",
+          text: res.message || `Meta accepted receipt for RCP-${tx.id}. Delivery is unconfirmed until webhook updates arrive.`,
+        });
       } else {
         setWaFeedback({ type: "error", text: res.message || "Failed to send WhatsApp receipt." });
       }

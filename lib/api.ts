@@ -1086,8 +1086,22 @@ export interface WhatsAppConfig {
   renewal_stages: number[];
   renewal_daily_cap: number;
   renewal_language: string;
+  renewal_template_names: Record<string, string>;
+  policy_use_header_image: boolean;
+  payment_use_header_image: boolean;
   renewal_readiness_issues: string[];
   updated_at: string;
+}
+
+export interface WhatsAppDeliveryEvent {
+  status: string;
+  timestamp?: string;
+  errors?: Array<{
+    code?: number | string;
+    title?: string;
+    message?: string;
+    error_data?: { details?: string };
+  }>;
 }
 
 export interface WhatsAppMessageLog {
@@ -1097,7 +1111,12 @@ export interface WhatsAppMessageLog {
   template_name: string;
   parameters: Record<string, unknown>;
   status: "queued" | "sent" | "delivered" | "read" | "failed" | "skipped";
+  status_label?: string;
+  delivery_confirmed?: boolean;
+  webhook_confirmed?: boolean;
+  meta_message_status?: string;
   wamid: string;
+  delivery_events?: WhatsAppDeliveryEvent[];
   error_message: string;
   is_test: boolean;
   customer?: number | null;

@@ -6,6 +6,7 @@ import {
   ShieldCheck,
   CheckCircle2,
   XCircle,
+  Clock,
   Loader2,
   Send,
   RotateCw,
@@ -37,6 +38,8 @@ export function WhatsAppSettingsTab({ showToast }: WhatsAppSettingsTabProps) {
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [savingConfig, setSavingConfig] = useState(false);
   const [renewal, setRenewal] = useState<Partial<WhatsAppConfig>>(renewalDefaults);
+  const [policyUseHeaderImage, setPolicyUseHeaderImage] = useState(false);
+  const [paymentUseHeaderImage, setPaymentUseHeaderImage] = useState(false);
 
   // Form states
   const [isEnabled, setIsEnabled] = useState(true);
@@ -48,7 +51,9 @@ export function WhatsAppSettingsTab({ showToast }: WhatsAppSettingsTabProps) {
   const [apiVersion, setApiVersion] = useState("v21.0");
   const [defaultCountryCode, setDefaultCountryCode] = useState("91");
   const [policyTemplate, setPolicyTemplate] = useState("insurance_policy_issued");
+  const [policyTemplateLang, setPolicyTemplateLang] = useState("en");
   const [paymentTemplate, setPaymentTemplate] = useState("payment_receipt_collected");
+  const [paymentTemplateLang, setPaymentTemplateLang] = useState("en");
   const [webhookToken, setWebhookToken] = useState("insure_wa_webhook_secret_key");
   const [autoPolicy, setAutoPolicy] = useState(true);
   const [autoPayment, setAutoPayment] = useState(true);
@@ -81,7 +86,10 @@ export function WhatsAppSettingsTab({ showToast }: WhatsAppSettingsTabProps) {
       setRenewal({ renewal_enabled: data.renewal_enabled, renewal_send_time: data.renewal_send_time,
         renewal_skip_sundays: data.renewal_skip_sundays, renewal_skip_holidays: data.renewal_skip_holidays,
         renewal_holidays: data.renewal_holidays, renewal_stages: data.renewal_stages,
-        renewal_daily_cap: data.renewal_daily_cap, renewal_language: data.renewal_language });
+        renewal_daily_cap: data.renewal_daily_cap, renewal_language: data.renewal_language,
+        renewal_template_names: data.renewal_template_names || renewalDefaults.renewal_template_names });
+      setPolicyUseHeaderImage(Boolean(data.policy_use_header_image));
+      setPaymentUseHeaderImage(Boolean(data.payment_use_header_image));
       setIsEnabled(data.is_enabled);
       setTestMode(data.test_mode);
       setTestPhone(data.test_phone_number || "");
@@ -90,7 +98,9 @@ export function WhatsAppSettingsTab({ showToast }: WhatsAppSettingsTabProps) {
       setApiVersion(data.api_version || "v21.0");
       setDefaultCountryCode(data.default_country_code || "91");
       setPolicyTemplate(data.policy_template_name || "insurance_policy_issued");
+      setPolicyTemplateLang(data.policy_template_language || "en");
       setPaymentTemplate(data.payment_template_name || "payment_receipt_collected");
+      setPaymentTemplateLang(data.payment_template_language || "en");
       setWebhookToken(data.webhook_verify_token || "insure_wa_webhook_secret_key");
       setAutoPolicy(data.auto_send_policy_creation);
       setAutoPayment(data.auto_send_payment_receipt);
@@ -141,6 +151,14 @@ export function WhatsAppSettingsTab({ showToast }: WhatsAppSettingsTabProps) {
       const payload: Partial<WhatsAppConfig> = {
         ...renewal,
         renewal_holidays: (renewal.renewal_holidays || []).map(d => d.trim()).filter(Boolean),
+        renewal_template_names: Object.fromEntries(
+          Object.entries(renewalDefaults.renewal_template_names || {}).map(([stage, fallback]) => [
+            stage,
+            (renewal.renewal_template_names?.[stage] ?? fallback).trim(),
+          ])
+        ),
+        policy_use_header_image: policyUseHeaderImage,
+        payment_use_header_image: paymentUseHeaderImage,
         is_enabled: isEnabled,
         test_mode: testMode,
         test_phone_number: testPhone.trim(),
@@ -149,7 +167,9 @@ export function WhatsAppSettingsTab({ showToast }: WhatsAppSettingsTabProps) {
         api_version: apiVersion.trim(),
         default_country_code: defaultCountryCode.trim(),
         policy_template_name: policyTemplate.trim(),
+        policy_template_language: policyTemplateLang.trim() || "en",
         payment_template_name: paymentTemplate.trim(),
+        payment_template_language: paymentTemplateLang.trim() || "en",
         webhook_verify_token: webhookToken.trim(),
         auto_send_policy_creation: autoPolicy,
         auto_send_payment_receipt: autoPayment,
@@ -221,7 +241,11 @@ export function WhatsAppSettingsTab({ showToast }: WhatsAppSettingsTabProps) {
     try {
       const res = await whatsAppService.resendLog(logId);
       if (res.success) {
-        showToast("success", "Message Resent", "Message resent successfully via WhatsApp.");
+        showToast(
+          "info",
+          "Accepted by Meta",
+          res.message || "Delivery is pending until a webhook confirms it."
+        );
       } else {
         showToast("error", "Resend Failed", res.message);
       }
@@ -529,6 +553,54 @@ export function WhatsAppSettingsTab({ showToast }: WhatsAppSettingsTabProps) {
                   />
                   <p className="text-[11px] text-slate-400 mt-1">Default: payment_receipt_collected</p>
                 </div>
+
+                <label className="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200/80 hover:bg-slate-50 cursor-pointer text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={policyUseHeaderImage}
+                    onChange={(e) => setPolicyUseHeaderImage(e.target.checked)}
+                    className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
+                  />
+                  <span>Include General Header Image on Policy template</span>
+                </label>
+
+                <label className="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200/80 hover:bg-slate-50 cursor-pointer text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={paymentUseHeaderImage}
+                    onChange={(e) => setPaymentUseHeaderImage(e.target.checked)}
+                    className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
+                  />
+                  <span>Include General Header Image on Payment template</span>
+                </label>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Policy Template Language
+                  </label>
+                  <input
+                    type="text"
+                    value={policyTemplateLang}
+                    onChange={(e) => setPolicyTemplateLang(e.target.value)}
+                    placeholder="en"
+                    className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <p className="text-[11px] text-slate-400 mt-1">Must match Meta approval (e.g. en, en_US, hi)</p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Payment Template Language
+                  </label>
+                  <input
+                    type="text"
+                    value={paymentTemplateLang}
+                    onChange={(e) => setPaymentTemplateLang(e.target.value)}
+                    placeholder="en"
+                    className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <p className="text-[11px] text-slate-400 mt-1">Must match Meta approval (e.g. en, en_US, hi)</p>
+                </div>
               </div>
             </div>
 
@@ -618,7 +690,7 @@ export function WhatsAppSettingsTab({ showToast }: WhatsAppSettingsTabProps) {
             <div className="bg-white p-3 rounded-xl border border-slate-200 font-mono text-xs text-slate-800 break-all select-all flex items-center justify-between">
               <span>{webhookUrl}</span>
             </div>
-            {!webhookIsPublic && <p className="text-xs text-amber-800">Delivery receipts need a public HTTPS backend URL. Set NEXT_PUBLIC_API_URL to that address before configuring Meta's webhook; localhost cannot receive Meta events.</p>}
+            {!webhookIsPublic && <p className="text-xs text-amber-800">Delivery receipts need a public HTTPS backend URL. Set NEXT_PUBLIC_API_URL to that address before configuring Meta&apos;s webhook; localhost cannot receive Meta events.</p>}
             <p className="text-[11px] text-slate-500">
               Verify Token: <code className="bg-slate-200 px-1.5 py-0.5 rounded font-mono text-slate-800">{webhookToken}</code>. Subscribe to the <code className="font-semibold text-slate-800">messages</code> event to receive real-time delivered and read receipts!
             </p>
@@ -794,6 +866,15 @@ export function WhatsAppSettingsTab({ showToast }: WhatsAppSettingsTabProps) {
                   const isDelivered = log.status === "delivered";
                   const isRead = log.status === "read";
                   const isFailed = log.status === "failed";
+                  const isSkipped = log.status === "skipped";
+                  const isQueued = log.status === "queued";
+                  const hasWebhookEvents = Boolean(
+                    log.webhook_confirmed ?? (log.delivery_events && log.delivery_events.length > 0)
+                  );
+                  const isUnconfirmedAccept = isSent && !hasWebhookEvents;
+                  const statusLabel =
+                    log.status_label ||
+                    (isUnconfirmedAccept ? "Accepted (Unconfirmed)" : log.status);
 
                   return (
                     <tr key={log.id} className="hover:bg-slate-50/60 transition-colors">
@@ -832,7 +913,9 @@ export function WhatsAppSettingsTab({ showToast }: WhatsAppSettingsTabProps) {
                               ? "bg-blue-100 text-blue-700"
                               : isDelivered
                               ? "bg-emerald-100 text-emerald-700"
-                              : isSent
+                              : isUnconfirmedAccept
+                              ? "bg-amber-100 text-amber-800"
+                              : isSent || isSkipped || isQueued
                               ? "bg-slate-100 text-slate-700"
                               : "bg-red-100 text-red-700"
                           }`}
@@ -840,8 +923,14 @@ export function WhatsAppSettingsTab({ showToast }: WhatsAppSettingsTabProps) {
                           {isRead && <CheckCircle2 className="w-3 h-3 text-blue-600" />}
                           {isDelivered && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
                           {isFailed && <XCircle className="w-3 h-3 text-red-600" />}
-                          <span className="capitalize">{log.status}</span>
+                          {isUnconfirmedAccept && <Clock className="w-3 h-3 text-amber-600" />}
+                          <span>{statusLabel}</span>
                         </span>
+                        {log.wamid && (
+                          <p className="text-[10px] text-slate-400 font-mono mt-0.5 max-w-44 truncate" title={log.wamid}>
+                            {log.wamid}
+                          </p>
+                        )}
                         {log.error_message && (
                           <p className="text-[10px] text-red-600 mt-0.5 max-w-xs truncate" title={log.error_message}>
                             {log.error_message}

@@ -6,6 +6,13 @@ export const renewalDefaults: Partial<WhatsAppConfig> = {
   renewal_enabled: false, renewal_send_time: "10:30", renewal_skip_sundays: true,
   renewal_skip_holidays: true, renewal_holidays: [], renewal_stages: [30, 15, 7, 2, 0],
   renewal_daily_cap: 100, renewal_language: "en",
+  renewal_template_names: {
+    "30": "policy_renewal_reminder_30d",
+    "15": "policy_renewal_reminder_15d",
+    "7": "policy_renewal_reminder_7d",
+    "2": "policy_renewal_reminder_2d",
+    "0": "policy_renewal_reminder_0d",
+  },
 };
 const stages = [[30, "Awareness & NCB review"], [15, "Quotation & comparison"],
   [7, "Urgent follow-up"], [2, "Final reminder"], [0, "Expiry-day alert"]] as const;
@@ -58,12 +65,38 @@ export function RenewalReminderSettings({ value, onChange, readinessIssues }: {
           onChange={e => onChange({ renewal_language: e.target.value })} />
       </label>
     </div>
-    <div className="space-y-2">{stages.map(([days, label]) => <label key={days} className="flex gap-2 items-center text-xs">
-      <input type="checkbox" checked={value.renewal_stages?.includes(days) ?? true}
-        onChange={e => onChange({ renewal_stages: e.target.checked ? [...(value.renewal_stages || []), days] :
-          (value.renewal_stages || []).filter(d => d !== days) })} />
-      {days === 0 ? "On expiry day" : `${days} days before expiry`} — {label}
-    </label>)}</div>
+    <div className="space-y-2">
+      <p className="text-xs font-semibold text-slate-700">Reminder Stages &amp; Meta Template Names</p>
+      {stages.map(([days, label]) => {
+        const stageKey = String(days);
+        const defaultName = renewalDefaults.renewal_template_names?.[stageKey] || `policy_renewal_reminder_${days}d`;
+        const templateValue = value.renewal_template_names?.[stageKey] ?? defaultName;
+        return (
+          <div key={days} className="grid sm:grid-cols-2 gap-2 items-center rounded-lg border border-emerald-200/70 bg-white/80 p-2.5 text-xs">
+            <label className="flex gap-2 items-center cursor-pointer">
+              <input type="checkbox" checked={value.renewal_stages?.includes(days) ?? true}
+                onChange={e => onChange({ renewal_stages: e.target.checked ? [...(value.renewal_stages || []), days] :
+                  (value.renewal_stages || []).filter(d => d !== days) })} />
+              <span>{days === 0 ? "On expiry day" : `${days} days before expiry`} — {label}</span>
+            </label>
+            <input
+              type="text"
+              aria-label={`${days} day template name`}
+              className="block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+              value={templateValue}
+              placeholder={defaultName}
+              onChange={e => onChange({
+                renewal_template_names: {
+                  ...(renewalDefaults.renewal_template_names || {}),
+                  ...(value.renewal_template_names || {}),
+                  [stageKey]: e.target.value,
+                },
+              })}
+            />
+          </div>
+        );
+      })}
+    </div>
     <p className="text-xs text-slate-600">Business timezone: backend TIME_ZONE (default Asia/Kolkata). Sends at or after your selected time on the same day. One reminder attempt per phone per day, at most 15 per minute. Renewed and scheduled policies are excluded. Enter holiday dates above.</p>
     <p className="text-xs text-slate-600">Save configuration before testing. The background worker must be running. Tests always use the saved Admin Test Phone and follow the same timing and limits.</p>
     <div className="flex flex-wrap gap-2">
