@@ -185,6 +185,7 @@ export interface InsuranceRecordItem {
   policy_expiry_date: string;
   total_premium: number | string;
   discount?: number | string;
+  payment_discount_total?: number | string;
   net_premium?: number | string;
   alternative_mobile_number?: string;
   paid_amount?: number;
@@ -908,6 +909,7 @@ export interface PaymentStatusSummary {
 export interface CompanyWiseSummaryItem {
   company_id: number;
   company_name: string;
+  is_active?: boolean;
   policy_count: number;
   total_premium: number;
   premium_collected: number;
@@ -1034,6 +1036,7 @@ export interface LedgerRecord {
   policy_expiry_date?: string;
   total_premium: number | string;
   discount?: number | string;
+  payment_discount_total?: number | string;
   net_premium?: number | string;
   paid_amount: number | string;
   outstanding: number | string;

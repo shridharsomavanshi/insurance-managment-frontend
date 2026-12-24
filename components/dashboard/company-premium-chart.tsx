@@ -111,6 +111,11 @@ export function CompanyPremiumChart({ data, loading = false }: CompanyPremiumCha
                     <span className="text-xs sm:text-[13px] font-bold text-slate-800 tracking-tight">
                       {comp.company_name}
                     </span>
+                    {comp.is_active === false && (
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-500">
+                        Inactive
+                      </span>
+                    )}
                     <span className="text-[11px] font-medium text-slate-400 hidden sm:inline">
                       ({comp.policy_count} policies)
                     </span>

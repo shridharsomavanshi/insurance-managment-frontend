@@ -115,6 +115,7 @@ function AddInsuranceRecordForm() {
   const [totalPremium, setTotalPremium] = useState<string>("");
   const [discount, setDiscount] = useState<string>("");
   const [initialDiscount, setInitialDiscount] = useState<number>(0);
+  const [paymentDiscountTotal, setPaymentDiscountTotal] = useState<number>(0);
   const [discountError, setDiscountError] = useState<string>("");
   const [paidAmount, setPaidAmount] = useState<string>("");
   const [paymentMethod, setPaymentMethod] = useState<string>("UPI");
@@ -199,6 +200,14 @@ function AddInsuranceRecordForm() {
                 : "0.00";
             setDiscount(loadedDiscount);
             setInitialDiscount(parseFloat(loadedDiscount) || 0);
+            const loadedPayDisc =
+              rec.payment_discount_total !== undefined && rec.payment_discount_total !== null
+                ? parseFloat(String(rec.payment_discount_total)) || 0
+                : (rec.payments || []).reduce(
+                    (sum, p) => sum + (parseFloat(String(p.discount || 0)) || 0),
+                    0
+                  );
+            setPaymentDiscountTotal(loadedPayDisc);
             setDiscountError("");
             const loadedPaid =
               typeof rec.total_paid !== "undefined" && rec.total_paid !== null
@@ -544,9 +553,11 @@ function AddInsuranceRecordForm() {
       return;
     }
     if (numericPaid > netPremium) {
-      setErrorMessage(
-        `Paid amount (₹${numericPaid.toLocaleString("en-IN")}) cannot exceed net payable premium (₹${netPremium.toLocaleString("en-IN")}).`
-      );
+      const msg = `Paid amount (₹${numericPaid.toLocaleString("en-IN")}) cannot exceed net payable premium (₹${netPremium.toLocaleString("en-IN")}).`;
+      setErrorMessage(msg);
+      if (isEditMode && numericDiscount > initialDiscount) {
+        setDiscountError(msg);
+      }
       return;
     }
 
@@ -1108,16 +1119,19 @@ function AddInsuranceRecordForm() {
                       step="any"
                       min="0"
                       max={numericPremium > 0 ? numericPremium : undefined}
+                      disabled={isEditMode && paymentDiscountTotal > 0}
                       value={discount}
                       onChange={(e) => {
                         setDiscount(e.target.value);
                         if (discountError) setDiscountError("");
                       }}
                       placeholder="0.00"
-                      className={`w-full pl-8 pr-3.5 py-2.5 text-xs sm:text-sm bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 font-medium focus:outline-none focus:ring-2 transition-colors ${
-                        discountError
-                          ? "border-red-400 focus:border-red-500 focus:ring-red-500/20 bg-red-50/15"
-                          : "border-slate-200 focus:border-blue-500 focus:ring-blue-500/20"
+                      className={`w-full pl-8 pr-3.5 py-2.5 text-xs sm:text-sm border rounded-xl text-slate-800 placeholder:text-slate-400 font-medium focus:outline-none focus:ring-2 transition-colors ${
+                        isEditMode && paymentDiscountTotal > 0
+                          ? "bg-slate-50 border-slate-200 cursor-not-allowed select-none"
+                          : discountError
+                          ? "bg-white border-red-400 focus:border-red-500 focus:ring-red-500/20 bg-red-50/15"
+                          : "bg-white border-slate-200 focus:border-blue-500 focus:ring-blue-500/20"
                       }`}
                     />
                   </div>
@@ -1128,7 +1142,9 @@ function AddInsuranceRecordForm() {
                     </p>
                   )}
                   <p className="text-[11px] text-slate-500 mt-1">
-                    Upfront discount in ₹ deducted from total premium.
+                    {isEditMode && paymentDiscountTotal > 0
+                      ? `Discount (₹${paymentDiscountTotal.toLocaleString("en-IN")}) is tracked on payment transactions. Edit it from Payment History.`
+                      : "Upfront discount in ₹ deducted from total premium."}
                   </p>
                 </div>
 

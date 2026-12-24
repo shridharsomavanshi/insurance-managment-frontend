@@ -103,9 +103,14 @@ function EditTransactionDialog({
     );
 
   const totalPremium = policyContext.totalPremium;
+  // Include any discount entered directly on the policy (not tied to payment rows)
+  const policyOnlyDiscount = Math.max(
+    0,
+    policyContext.policyDiscount - (otherTotals.discount + originalDiscount)
+  );
   const maxCombinedForThisTx = Math.max(
     0,
-    totalPremium - otherTotals.paid - otherTotals.discount
+    totalPremium - otherTotals.paid - otherTotals.discount - policyOnlyDiscount
   );
 
   const [paymentDate, setPaymentDate] = useState<string>(originalDate);
@@ -295,6 +300,11 @@ function EditTransactionDialog({
                 </span>
               </span>
             </div>
+            {policyOnlyDiscount > 0 && (
+              <p className="text-[11px] text-amber-700 bg-amber-50/80 border border-amber-200/70 rounded-lg px-2.5 py-1.5">
+                Includes {formatINR(policyOnlyDiscount)} policy-level discount already applied to this policy.
+              </p>
+            )}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
               <div className="bg-white p-2 rounded-lg border border-slate-100">
                 <span className="block text-[10px] font-medium text-slate-400 uppercase tracking-wider">
