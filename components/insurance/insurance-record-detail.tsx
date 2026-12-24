@@ -37,6 +37,10 @@ import {
   printVehicleHistorySummary,
   printSingleInsuranceRecord,
 } from "@/lib/print-transaction-receipt";
+import {
+  EditTransactionModal,
+  EditTransactionSuccessPayload,
+} from "@/components/insurance/edit-transaction-modal";
 
 interface InsuranceRecordDetailProps {
   record: InsuranceRecordItem;
@@ -45,6 +49,10 @@ interface InsuranceRecordDetailProps {
   onMakePayment: (record: InsuranceRecordItem) => void;
   onRenew?: (record: InsuranceRecordItem) => void;
   onSelectRecord?: (record: InsuranceRecordItem) => void;
+  onTransactionUpdated?: (
+    recordId: number,
+    result: EditTransactionSuccessPayload
+  ) => void | Promise<void>;
 }
 
 export function InsuranceRecordDetail({
@@ -54,6 +62,7 @@ export function InsuranceRecordDetail({
   onMakePayment,
   onRenew,
   onSelectRecord,
+  onTransactionUpdated,
 }: InsuranceRecordDetailProps) {
   // Format Date Helper (avoids UTC date shifts)
   const formatDate = (dateString?: string) => {
@@ -81,6 +90,14 @@ export function InsuranceRecordDetail({
 
   const [vehicleHistory, setVehicleHistory] = useState<InsuranceRecordItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+
+  const [policyDiscount, setPolicyDiscount] = useState<number>(() =>
+    typeof record.discount !== "undefined" && record.discount !== null
+      ? parseFloat(String(record.discount)) || 0
+      : 0
+  );
+  const [editingTransaction, setEditingTransaction] =
+    useState<PaymentTransaction | null>(null);
 
   const [paidAmount, setPaidAmount] = useState<number>(() => {
     if (typeof record.total_paid !== "undefined" && record.total_paid !== null) {
@@ -135,6 +152,11 @@ export function InsuranceRecordDetail({
     if (propTxs.length > 0) {
       setTransactions(propTxs);
     }
+    const propDisc =
+      typeof record.discount !== "undefined" && record.discount !== null
+        ? parseFloat(String(record.discount)) || 0
+        : 0;
+    setPolicyDiscount(propDisc);
     const propPaid =
       typeof record.total_paid !== "undefined" && record.total_paid !== null
         ? parseFloat(String(record.total_paid))
@@ -148,7 +170,7 @@ export function InsuranceRecordDetail({
         ? parseFloat(String(record.outstanding))
         : typeof record.balance === "number"
         ? record.balance
-        : Math.max(0, totalPremium - propPaid);
+        : Math.max(0, totalPremium - propDisc - propPaid);
     setBalance(propBal);
 
     // Fetch authoritative payment history directly from the backend
@@ -159,6 +181,9 @@ export function InsuranceRecordDetail({
           if (!active || !history) return;
           const freshTxs = history.payments || history.transactions || [];
           setTransactions(freshTxs);
+          if (typeof history.discount !== "undefined" && history.discount !== null) {
+            setPolicyDiscount(parseFloat(String(history.discount)) || 0);
+          }
           if (typeof history.total_paid !== "undefined" && history.total_paid !== null) {
             setPaidAmount(parseFloat(String(history.total_paid)) || 0);
           }
@@ -247,14 +272,43 @@ export function InsuranceRecordDetail({
     }
   };
 
-  const discount =
-    typeof record.discount === "number"
-      ? record.discount
-      : parseFloat(String(record.discount || 0)) || 0;
-  const netPremium =
-    typeof record.net_premium === "number"
-      ? record.net_premium
-      : Math.max(0, totalPremium - discount);
+  const discount = policyDiscount;
+  const netPremium = Math.max(0, totalPremium - discount);
+
+  const handleTransactionEditSuccess = async (
+    result: EditTransactionSuccessPayload
+  ) => {
+    try {
+      const history = await paymentService.getHistory(record.id);
+      if (history) {
+        setTransactions(history.payments || history.transactions || []);
+        if (typeof history.discount !== "undefined" && history.discount !== null) {
+          setPolicyDiscount(parseFloat(String(history.discount)) || 0);
+        }
+        if (typeof history.total_paid !== "undefined" && history.total_paid !== null) {
+          setPaidAmount(parseFloat(String(history.total_paid)) || 0);
+        }
+        if (typeof history.outstanding !== "undefined" && history.outstanding !== null) {
+          setBalance(parseFloat(String(history.outstanding)) || 0);
+        }
+      }
+    } catch {
+      if (result.discount !== undefined) {
+        setPolicyDiscount(parseFloat(result.discount) || 0);
+      }
+      if (result.total_paid !== undefined) {
+        setPaidAmount(parseFloat(result.total_paid) || 0);
+      }
+      if (result.outstanding !== undefined) {
+        setBalance(parseFloat(result.outstanding) || 0);
+      }
+    }
+    setWaFeedback({ type: "success", text: result.message });
+    setTimeout(() => setWaFeedback(null), 5000);
+    if (onTransactionUpdated) {
+      await onTransactionUpdated(record.id, result);
+    }
+  };
 
   const currentRecord: InsuranceRecordItem = {
     ...record,
@@ -773,7 +827,7 @@ export function InsuranceRecordDetail({
                     <th className="py-2.5 px-4 uppercase tracking-wider">Amount Received</th>
                     <th className="py-2.5 px-4 uppercase tracking-wider">Discount</th>
                     <th className="py-2.5 px-4 uppercase tracking-wider">Note / Remarks</th>
-                    <th className="py-2.5 px-4 uppercase tracking-wider text-right">Receipt</th>
+                    <th className="py-2.5 px-4 uppercase tracking-wider text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -805,6 +859,16 @@ export function InsuranceRecordDetail({
                       </td>
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingTransaction(tx)}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100/80 border border-blue-200/80 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                            title="View or edit transaction date, mode, amount, discount, or notes"
+                          >
+                            <Pencil className="w-3 h-3 text-blue-600" />
+                            <span>View / Edit</span>
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => handleSendWhatsAppPayment(tx)}
@@ -970,6 +1034,22 @@ export function InsuranceRecordDetail({
           </div>
         )}
       </div>
+
+      <EditTransactionModal
+        isOpen={Boolean(editingTransaction)}
+        onClose={() => setEditingTransaction(null)}
+        transaction={editingTransaction}
+        policyContext={{
+          recordId: record.id,
+          policyNumber: record.policy_number,
+          customerName: record.customer?.name,
+          vehicleNumber: record.vehicle?.vehicle_number,
+          totalPremium,
+          policyDiscount: discount,
+          allTransactions: transactions,
+        }}
+        onSuccess={handleTransactionEditSuccess}
+      />
     </div>
   );
 }

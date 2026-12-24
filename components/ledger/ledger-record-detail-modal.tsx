@@ -12,6 +12,7 @@ import {
   ArrowDownRight,
   Printer,
   MessageSquare,
+  Pencil,
 } from "lucide-react";
 import {
   LedgerRecord,
@@ -25,12 +26,17 @@ import {
 } from "@/lib/api";
 
 import { printTransactionStatement } from "@/lib/print-transaction-receipt";
+import {
+  EditTransactionModal,
+  EditTransactionSuccessPayload,
+} from "@/components/insurance/edit-transaction-modal";
 
 interface LedgerRecordDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   record: LedgerRecord | null;
   onOpenUpdatePayment: (record: LedgerRecord) => void;
+  onPaymentUpdated?: () => void;
 }
 
 export function LedgerRecordDetailModal({
@@ -38,10 +44,20 @@ export function LedgerRecordDetailModal({
   onClose,
   record,
   onOpenUpdatePayment,
+  onPaymentUpdated,
 }: LedgerRecordDetailModalProps) {
   const [payments, setPayments] = useState<PaymentTransaction[]>([]);
   const [loadingPayments, setLoadingPayments] = useState(false);
   const [agencySettings, setAgencySettings] = useState<BusinessSettings | null>(null);
+  const [detailOverride, setDetailOverride] = useState<{
+    discount?: number;
+    paidAmount?: number;
+    outstanding?: number;
+    status?: string;
+    paymentStatus?: string;
+  }>({});
+  const [editingTransaction, setEditingTransaction] =
+    useState<PaymentTransaction | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -54,11 +70,19 @@ export function LedgerRecordDetailModal({
 
   useEffect(() => {
     if (isOpen && record) {
+      setDetailOverride({});
       setLoadingPayments(true);
       ledgerService
         .getRecordDetail(record.id)
         .then((detail) => {
           setPayments(detail.payments || detail.transactions || []);
+          setDetailOverride({
+            discount: parseFloat(String(detail.discount ?? record.discount ?? 0)) || 0,
+            paidAmount: parseFloat(String(detail.paid_amount ?? record.paid_amount ?? 0)) || 0,
+            outstanding: parseFloat(String(detail.outstanding ?? record.outstanding ?? 0)) || 0,
+            status: detail.status,
+            paymentStatus: detail.payment_status,
+          });
         })
         .catch(() => {
           // Fallback to record's embedded payments or paymentService
@@ -97,6 +121,37 @@ export function LedgerRecordDetailModal({
     }
   };
 
+  const handleTransactionEditSuccess = async (
+    result: EditTransactionSuccessPayload
+  ) => {
+    if (!record) return;
+    try {
+      const detail = await ledgerService.getRecordDetail(record.id);
+      setPayments(detail.payments || detail.transactions || []);
+      setDetailOverride({
+        discount: parseFloat(String(detail.discount ?? 0)) || 0,
+        paidAmount: parseFloat(String(detail.paid_amount ?? 0)) || 0,
+        outstanding: parseFloat(String(detail.outstanding ?? 0)) || 0,
+        status: detail.status,
+        paymentStatus: detail.payment_status,
+      });
+    } catch {
+      // Fallback to immediate API response totals if refetch fails
+      setDetailOverride((prev) => ({
+        ...prev,
+        discount: result.discount !== undefined ? parseFloat(result.discount) || 0 : prev.discount,
+        paidAmount: result.total_paid !== undefined ? parseFloat(result.total_paid) || 0 : prev.paidAmount,
+        outstanding: result.outstanding !== undefined ? parseFloat(result.outstanding) || 0 : prev.outstanding,
+        paymentStatus: result.payment_status ?? prev.paymentStatus,
+      }));
+    }
+    setWaNotice(result.message);
+    setTimeout(() => setWaNotice(null), 5000);
+    if (onPaymentUpdated) {
+      onPaymentUpdated();
+    }
+  };
+
   if (!isOpen || !record) return null;
 
   const totalPremium =
@@ -105,17 +160,23 @@ export function LedgerRecordDetailModal({
       : parseFloat(String(record.total_premium || 0));
 
   const discount =
-    typeof record.discount === "number"
+    detailOverride.discount !== undefined
+      ? detailOverride.discount
+      : typeof record.discount === "number"
       ? record.discount
       : parseFloat(String(record.discount || 0));
 
   const paidAmount =
-    typeof record.paid_amount === "number"
+    detailOverride.paidAmount !== undefined
+      ? detailOverride.paidAmount
+      : typeof record.paid_amount === "number"
       ? record.paid_amount
       : parseFloat(String(record.paid_amount || 0));
 
   const outstanding =
-    typeof record.outstanding === "number"
+    detailOverride.outstanding !== undefined
+      ? detailOverride.outstanding
+      : typeof record.outstanding === "number"
       ? record.outstanding
       : parseFloat(String(record.outstanding || 0));
 
@@ -145,7 +206,9 @@ export function LedgerRecordDetailModal({
   };
 
   const getStatusBadge = () => {
-    if (outstanding <= 0 || record.status === "Paid" || record.payment_status === "PAID") {
+    const statusText = detailOverride.status ?? record.status;
+    const paymentStatusText = detailOverride.paymentStatus ?? record.payment_status;
+    if (outstanding <= 0 || statusText === "Paid" || paymentStatusText === "PAID") {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-600 border border-emerald-200">
           Paid
@@ -386,7 +449,7 @@ export function LedgerRecordDetailModal({
                     <button type="button" onClick={() => setWaNotice(null)} className="opacity-70 hover:opacity-100">✕</button>
                   </div>
                 )}
-                <div className="border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
+                <div className="border border-slate-200/80 rounded-xl overflow-x-auto shadow-2xs">
                   <table className="w-full text-left text-xs border-collapse">
 
                   <thead className="bg-slate-50/80 text-[11px] text-slate-400 font-semibold uppercase tracking-wider border-b border-slate-200/80">
@@ -433,20 +496,31 @@ export function LedgerRecordDetailModal({
                             {noteText}
                           </td>
                           <td className="py-2.5 px-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleSendWhatsAppPayment(tx)}
-                              disabled={sendingPaymentId === tx.id}
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-1 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                              title="Send WhatsApp payment receipt"
-                            >
-                              {sendingPaymentId === tx.id ? (
-                                <Loader2 className="w-3 h-3 animate-spin" />
-                              ) : (
-                                <MessageSquare className="w-3 h-3 text-emerald-600" />
-                              )}
-                              <span>WhatsApp</span>
-                            </button>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setEditingTransaction(tx)}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                                title="View or edit transaction date, mode, amount, discount, or notes"
+                              >
+                                <Pencil className="w-3 h-3 text-blue-600" />
+                                <span>View / Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSendWhatsAppPayment(tx)}
+                                disabled={sendingPaymentId === tx.id}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-1 rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                title="Send WhatsApp payment receipt"
+                              >
+                                {sendingPaymentId === tx.id ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <MessageSquare className="w-3 h-3 text-emerald-600" />
+                                )}
+                                <span>WhatsApp</span>
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -498,6 +572,22 @@ export function LedgerRecordDetailModal({
           </div>
         </div>
       </div>
+
+      <EditTransactionModal
+        isOpen={Boolean(editingTransaction)}
+        onClose={() => setEditingTransaction(null)}
+        transaction={editingTransaction}
+        policyContext={{
+          recordId: record.id,
+          policyNumber: record.policy_number,
+          customerName: record.customer_name,
+          vehicleNumber: record.vehicle_number,
+          totalPremium,
+          policyDiscount: discount,
+          allTransactions: payments,
+        }}
+        onSuccess={handleTransactionEditSuccess}
+      />
     </div>
   );
 }

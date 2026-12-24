@@ -300,23 +300,9 @@ function InsuranceRecordsContent() {
   // Fetch summary counts across all database records
   const fetchSummaryCounts = useCallback(async () => {
     try {
-      const res = await insuranceRecordService.getAll({ paginate: "false" });
-      const all: InsuranceRecordItem[] = Array.isArray(res)
-        ? res
-        : (res as { results?: InsuranceRecordItem[] })?.results || [];
-
-      const augmented = all.map(augmentRecordWithPayments);
-      const active = augmented.filter((r) => {
-        const status = getPolicyLifecycleStatus(r);
-        return ["current", "expiring_today", "expiring_soon"].includes(status);
-      }).length;
-      const expiringSoon = augmented.filter((r) => {
-        const s = getPolicyLifecycleStatus(r);
-        return s === "expiring_soon" || s === "expiring_today";
-      }).length;
-
-      setActivePoliciesCount(active);
-      setExpiringSoonCount(expiringSoon);
+      const summary = await insuranceRecordService.getSummary();
+      setActivePoliciesCount(summary?.active_count ?? 0);
+      setExpiringSoonCount(summary?.expiring_soon_count ?? 0);
     } catch {
       setActivePoliciesCount(0);
       setExpiringSoonCount(0);
@@ -430,13 +416,17 @@ function InsuranceRecordsContent() {
     }
   }, [searchParams]);
 
+  // Fetch summary counts once on initial load (mutations explicitly refresh it)
+  useEffect(() => {
+    fetchSummaryCounts();
+  }, [fetchSummaryCounts]);
+
   // Whenever filters, sort, or page change, query backend
   useEffect(() => {
     let isMounted = true;
     const timer = setTimeout(() => {
       if (isMounted) {
         fetchRecords(currentPage);
-        fetchSummaryCounts();
       }
     }, 0);
 
@@ -444,7 +434,7 @@ function InsuranceRecordsContent() {
       isMounted = false;
       clearTimeout(timer);
     };
-  }, [fetchRecords, fetchSummaryCounts, currentPage]);
+  }, [fetchRecords, currentPage]);
 
   // When ?view=<id> query param is present, load that record into detail view
   useEffect(() => {
@@ -1423,6 +1413,23 @@ function InsuranceRecordsContent() {
           onMakePayment={handleOpenPaymentModal}
           onRenew={handleOpenRenewModal}
           onSelectRecord={handleViewRecord}
+          onTransactionUpdated={async (recordId, result) => {
+            await fetchRecords(currentPage);
+            try {
+              const freshDetail = await insuranceRecordService.getById(recordId);
+              setSelectedRecordForDetail(augmentRecordWithPayments(freshDetail));
+            } catch {
+              // ignore
+            }
+            fetchSummaryCounts();
+            showToast(
+              "success",
+              result.action === "deleted"
+                ? "Transaction Deleted"
+                : "Transaction Updated",
+              result.message
+            );
+          }}
         />
       ) : (
         <div className="space-y-4">

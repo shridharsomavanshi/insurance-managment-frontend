@@ -114,6 +114,8 @@ function AddInsuranceRecordForm() {
   // Form State - Payment Details
   const [totalPremium, setTotalPremium] = useState<string>("");
   const [discount, setDiscount] = useState<string>("");
+  const [initialDiscount, setInitialDiscount] = useState<number>(0);
+  const [discountError, setDiscountError] = useState<string>("");
   const [paidAmount, setPaidAmount] = useState<string>("");
   const [paymentMethod, setPaymentMethod] = useState<string>("UPI");
 
@@ -189,7 +191,15 @@ function AddInsuranceRecordForm() {
             if (rec.policy_start_date) setStartDate(rec.policy_start_date);
             if (rec.policy_expiry_date) setEndDate(rec.policy_expiry_date);
             if (rec.total_premium) setTotalPremium(String(rec.total_premium));
-            if (rec.discount) setDiscount(String(rec.discount));
+            const loadedDiscount =
+              rec.discount !== undefined &&
+              rec.discount !== null &&
+              String(rec.discount).trim() !== ""
+                ? String(rec.discount)
+                : "0.00";
+            setDiscount(loadedDiscount);
+            setInitialDiscount(parseFloat(loadedDiscount) || 0);
+            setDiscountError("");
             const loadedPaid =
               typeof rec.total_paid !== "undefined" && rec.total_paid !== null
                 ? String(rec.total_paid)
@@ -488,6 +498,7 @@ function AddInsuranceRecordForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage("");
+    setDiscountError("");
 
     const trimmedPolicyNumber = policyNumber.trim();
     if (!trimmedPolicyNumber) {
@@ -604,6 +615,10 @@ function AddInsuranceRecordForm() {
         }
       }
 
+      const discountValue = discount.trim() === "" ? 0 : numericDiscount;
+      const hasDiscountChanged =
+        Math.round(discountValue * 100) !== Math.round(initialDiscount * 100);
+
       const payload: InsuranceRecordPayload = {
         policy_number: trimmedPolicyNumber,
         insurance_company_id: Number(selectedCompanyId) || 1,
@@ -622,7 +637,9 @@ function AddInsuranceRecordForm() {
         policy_start_date: startDate,
         policy_expiry_date: endDate,
         total_premium: numericPremium,
-        discount: numericDiscount > 0 ? numericDiscount : 0,
+        ...(isEditMode && !hasDiscountChanged
+          ? {}
+          : { discount: numericDiscount > 0 ? numericDiscount : 0 }),
         initial_payment: !isEditMode && numericPaid > 0 ? numericPaid : undefined,
         paid_amount: !isEditMode && numericPaid > 0 ? numericPaid : undefined,
         initial_payment_method: !isEditMode && numericPaid > 0 ? paymentMethod : undefined,
@@ -678,6 +695,10 @@ function AddInsuranceRecordForm() {
     } catch (err: unknown) {
       const errorInfo = extractApiError(err, "An unexpected error occurred while saving the record.");
       setErrorMessage(errorInfo.message);
+      if (errorInfo.fieldErrors?.discount) {
+        setDiscountError(errorInfo.fieldErrors.discount);
+      }
+      showToast("error", isEditMode ? "Update Failed" : "Save Failed", errorInfo.message);
       if (errorInfo.policyNumberError) {
         setPolicyNumberError(errorInfo.policyNumberError);
         // Attempt to fetch existing record context if not already loaded
@@ -1088,11 +1109,24 @@ function AddInsuranceRecordForm() {
                       min="0"
                       max={numericPremium > 0 ? numericPremium : undefined}
                       value={discount}
-                      onChange={(e) => setDiscount(e.target.value)}
+                      onChange={(e) => {
+                        setDiscount(e.target.value);
+                        if (discountError) setDiscountError("");
+                      }}
                       placeholder="0.00"
-                      className="w-full pl-8 pr-3.5 py-2.5 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl text-slate-800 placeholder:text-slate-400 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors"
+                      className={`w-full pl-8 pr-3.5 py-2.5 text-xs sm:text-sm bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 font-medium focus:outline-none focus:ring-2 transition-colors ${
+                        discountError
+                          ? "border-red-400 focus:border-red-500 focus:ring-red-500/20 bg-red-50/15"
+                          : "border-slate-200 focus:border-blue-500 focus:ring-blue-500/20"
+                      }`}
                     />
                   </div>
+                  {discountError && (
+                    <p className="mt-1.5 text-xs text-red-600 font-medium flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 text-red-500" />
+                      <span>{discountError}</span>
+                    </p>
+                  )}
                   <p className="text-[11px] text-slate-500 mt-1">
                     Upfront discount in ₹ deducted from total premium.
                   </p>

@@ -917,6 +917,9 @@ export default function OutstandingLedgerPage() {
           setSelectedRecordForPayment(rec);
           setIsPaymentModalOpen(true);
         }}
+        onPaymentUpdated={() => {
+          fetchLedger(currentPage);
+        }}
       />
 
       {/* Export Security PIN Modal */}

@@ -228,6 +228,15 @@ export interface InsuranceRecordListResponse {
   results: InsuranceRecordItem[];
 }
 
+export interface InsuranceRecordSummaryResponse {
+  total_count: number;
+  active_count: number;
+  expiring_soon_count: number;
+  expired_count: number;
+  scheduled_count: number;
+  renewed_count: number;
+}
+
 export interface InsuranceRecordPayload {
   policy_number: string;
   insurance_company_id: number;
@@ -563,6 +572,13 @@ export const insuranceRecordService = {
     return response.data;
   },
 
+  async getSummary(): Promise<InsuranceRecordSummaryResponse> {
+    const response = await apiClient.get<InsuranceRecordSummaryResponse>(
+      "/insurance/records/summary/"
+    );
+    return response.data;
+  },
+
   async getById(id: number): Promise<InsuranceRecordItem> {
     const response = await apiClient.get<InsuranceRecordItem>(
       `/insurance/records/${id}/`
@@ -786,6 +802,40 @@ export const paymentService = {
         notes: data.notes || data.remark || "",
       }
     );
+    return response.data;
+  },
+
+  async update(
+    paymentId: number | string,
+    data: {
+      amount?: number;
+      discount?: number;
+      payment_mode?: string;
+      payment_method?: string;
+      payment_date?: string;
+      notes?: string;
+      remark?: string;
+    }
+  ): Promise<{
+    message: string;
+    data: PaymentTransaction;
+    discount?: string;
+    net_premium?: string;
+    total_paid: string;
+    outstanding: string;
+    payment_status: string;
+  }> {
+    const payload: Record<string, unknown> = {};
+    if (data.amount !== undefined) payload.amount = data.amount;
+    if (data.discount !== undefined) payload.discount = data.discount;
+    if (data.payment_method !== undefined || data.payment_mode !== undefined) {
+      payload.payment_method = data.payment_method ?? data.payment_mode;
+    }
+    if (data.payment_date !== undefined) payload.payment_date = data.payment_date;
+    if (data.notes !== undefined || data.remark !== undefined) {
+      payload.notes = data.notes ?? data.remark;
+    }
+    const response = await apiClient.patch(`/payments/${paymentId}/`, payload);
     return response.data;
   },
 
